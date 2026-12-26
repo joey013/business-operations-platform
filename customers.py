@@ -20,9 +20,9 @@ def add_customer(name, phone):
     }
     next_customer_id += 1
 
-
     customers_db.append(customer)
-    print("Customer added successfully.")
+
+    return customer_id
 
 def get_customer(customers_db, customer_id):
     for customer in customers_db:
