@@ -50,3 +50,13 @@ def search_customer(customers_db, search_term):
     if not results:
         print("No matching customers found.")
     return results
+
+if __name__ == "__main__": 
+    add_customer("Kwame", "0241234567")
+    add_customer("Ama", "0201234567")
+
+print(get_customer(customers_db, 1))
+
+list_customers(customers_db)
+
+print(search_customer(customers_db, "Ama"))

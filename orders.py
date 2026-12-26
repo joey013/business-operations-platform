@@ -37,6 +37,7 @@ def add_dress(order_id, description, deadline):
     for order in orders_db:
         if order['id'] == order_id:
             description = description.strip()
+            deadline = deadline.strip()
             dress_id = next_dress_id
             dress = {
                 'id' : dress_id,
@@ -68,3 +69,50 @@ def assign_employee(order_id, dress_id, employee_id):
             print("Employee assigned successfully.")
             return
     raise ValueError("Dress not found.")
+
+def update_dress_status(order_id, dress_id, status):
+
+    allowed_statuses = ['pending', 'in progress', 'completed']
+
+    new_status = status.strip().lower()
+
+    if new_status not in allowed_statuses:
+        raise ValueError(f"Invalid status.")
+    order = get_order(order_id)
+
+    if order is None:
+        raise ValueError("Order not found.")
+
+    for dress in order['dresses']:
+        if dress['id'] == dress_id:
+            dress['status'] = new_status
+            print("Dress status updated successfully.")
+            return True
+    raise ValueError("Dress not found.")
+
+def view_orders():
+    if not orders_db:
+        print("No orders were found")
+        return
+    
+    for order in orders_db:
+        print(f"Order ID: {order['id']}, Customer ID: {order['customer_id']}")
+
+        for dress in order['dresses']:
+            print(f"Dress ID: {dress['id']}, Description: {dress['description']}, Deadline: {dress['deadline']}, Status: {dress['status']}, Assigned employees: {dress['assigned_employees']}")
+
+            
+if __name__ == "__main__":
+    order_id = create_order(1)
+
+    dress_id = add_dress(
+        order_id,
+        "Royal blue evening gown",
+        "2027-01-15"
+    )
+
+    assign_employee(order_id, dress_id, 1)
+
+    update_dress_status(order_id, dress_id, "in progress")
+
+    view_orders()
