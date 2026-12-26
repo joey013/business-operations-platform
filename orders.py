@@ -34,6 +34,9 @@ def get_order(order_id):
 
 def add_dress(order_id, description, deadline):
     global next_dress_id
+    
+    if not get_order(order_id):
+        raise ValueError("Order not found.")
 
     if not description.strip() or not deadline.strip():
         raise ValueError("Description and deadline are required.")
@@ -76,6 +79,9 @@ def assign_employee(order_id, dress_id, employee_id):
 
 def update_dress_status(order_id, dress_id, status):
 
+    if not get_order(order_id):
+        raise ValueError("Order not found.")
+
     allowed_statuses = ['pending', 'in progress', 'completed']
 
     new_status = status.strip().lower()
@@ -83,10 +89,7 @@ def update_dress_status(order_id, dress_id, status):
     if new_status not in allowed_statuses:
         raise ValueError(f"Invalid status.")
     order = get_order(order_id)
-
-    if order is None:
-        raise ValueError("Order not found.")
-
+    
     for dress in order['dresses']:
         if dress['id'] == dress_id:
             dress['status'] = new_status
