@@ -1,4 +1,5 @@
 from employees import get_employee, employees_db
+from customers import get_customer, customers_db
 
 
 orders_db = []
@@ -7,6 +8,9 @@ next_dress_id = 1
 
 def create_order(customer_id):
     global next_order_id
+
+    if not get_customer(customers_db, customer_id):
+        raise ValueError("Customer not found.")
 
     order_id = next_order_id
 
@@ -101,7 +105,7 @@ def view_orders():
         for dress in order['dresses']:
             print(f"Dress ID: {dress['id']}, Description: {dress['description']}, Deadline: {dress['deadline']}, Status: {dress['status']}, Assigned employees: {dress['assigned_employees']}")
 
-            
+
 if __name__ == "__main__":
     order_id = create_order(1)
 

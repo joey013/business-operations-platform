@@ -35,9 +35,13 @@ def list_customers(customers_db):
         print("No customers found.")
         return
 
-    print("Customer List:")
+    print("\n========== CUSTOMER LIST ==========")
+
     for customer in customers_db:
-        print(f"ID: {customer['id']}, Name: {customer['name']}, Phone: {customer['phone']}")
+        print(f"ID: {customer['id']}")
+        print(f"Name: {customer['name']}")
+        print(f"Phone: {customer['phone']}")
+        print("----------------------------------")
 
 def search_customer(customers_db, search_term):
     results = []
