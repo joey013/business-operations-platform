@@ -89,7 +89,7 @@ def update_dress_status(order_id, dress_id, status):
     if new_status not in allowed_statuses:
         raise ValueError(f"Invalid status.")
     order = get_order(order_id)
-    
+
     for dress in order['dresses']:
         if dress['id'] == dress_id:
             dress['status'] = new_status
