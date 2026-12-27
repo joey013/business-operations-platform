@@ -1,124 +1,282 @@
-from employees import get_employee, employees_db
-from customers import get_customer, customers_db
+import sqlite3
+from database import get_connection
+from datetime import date, timedelta
 
-
-orders_db = []
-next_order_id = 1
-next_dress_id = 1
 
 def create_order(customer_id):
-    global next_order_id
+    connection = get_connection()
 
-    if get_customer(customers_db, customer_id) is None:
-        raise ValueError("Customer not found.")
+    try:
+        # Make sure the customer exists and is active.
+        customer = connection.execute("""
+            SELECT id FROM customers
+            WHERE id = ? AND is_active = 1
+        """, (customer_id,)).fetchone()
 
-    order_id = next_order_id
+        if customer is None:
+            raise ValueError("Customer not found or inactive.")
 
-    dresses = []
-    order = {
-        'id': order_id,
-        'customer_id': customer_id,
-        'dresses': dresses
-    }
-    next_order_id += 1
+        cursor = connection.execute("""
+            INSERT INTO orders (customer_id)
+            VALUES (?)
+        """, (customer_id,))
 
-    orders_db.append(order)
-    return order_id
+        order_id = cursor.lastrowid
+
+        connection.commit()
+        return order_id
+
+    finally:
+        connection.close()
+
 
 def get_order(order_id):
-    for order in orders_db:
-        if order['id'] == order_id:
-            return order
-    return None
+    connection = get_connection()
+
+    try:
+        order = connection.execute("""
+            SELECT * FROM orders
+            WHERE id = ?
+        """, (order_id,)).fetchone()
+
+        if order is None:
+            return None
+
+        order = dict(order)
+
+        dresses = connection.execute("""
+            SELECT * FROM dresses
+            WHERE order_id = ?
+            ORDER BY id
+        """, (order_id,)).fetchall()
+
+        order["dresses"] = []
+
+        for dress in dresses:
+            dress = dict(dress)
+
+            assignments = connection.execute("""
+                SELECT employees.id, employees.name,
+                       employees.phone, employees.role
+                FROM dress_assignments
+                JOIN employees
+                ON dress_assignments.employee_id = employees.id
+                WHERE dress_assignments.dress_id = ?
+                ORDER BY employees.name
+            """, (dress["id"],)).fetchall()
+
+            dress["assigned_employees"] = [
+                dict(employee) for employee in assignments
+            ]
+
+            order["dresses"].append(dress)
+
+        return order
+
+    finally:
+        connection.close()
+
 
 def add_dress(order_id, description, deadline):
-    global next_dress_id
-    
-    if not get_order(order_id):
-        raise ValueError("Order not found.")
+    description = description.strip()
+    deadline = deadline.strip()
 
-    if not description.strip() or not deadline.strip():
+    if not description or not deadline:
         raise ValueError("Description and deadline are required.")
 
-    for order in orders_db:
-        if order['id'] == order_id:
-            description = description.strip()
-            deadline = deadline.strip()
-            dress_id = next_dress_id
-            dress = {
-                'id' : dress_id,
-                'description' : description,
-                'deadline' : deadline,
-                'assigned_employees' : [],
-                'status' : 'pending'
-            }
-            order['dresses'].append(dress)
-            next_dress_id += 1
-            print("Dress added successfully.")
-            return dress_id
-    print("Order not found.")
-    return None
+    connection = get_connection()
+
+    try:
+        order = connection.execute("""
+            SELECT id FROM orders
+            WHERE id = ?
+        """, (order_id,)).fetchone()
+
+        if order is None:
+            raise ValueError("Order not found.")
+
+        cursor = connection.execute("""
+            INSERT INTO dresses (order_id, description, deadline)
+            VALUES (?, ?, ?)
+        """, (order_id, description, deadline))
+
+        dress_id = cursor.lastrowid
+
+        connection.commit()
+        return dress_id
+
+    finally:
+        connection.close()
+
 
 def assign_employee(order_id, dress_id, employee_id):
-    order = get_order(order_id)
-    if order is None:
-        raise ValueError("Order not found.")
-    employee = get_employee(employees_db, employee_id)
-    if employee is None:
-        raise ValueError("Employee not found.")
+    connection = get_connection()
 
-    for dress in order['dresses']:
-        if dress['id'] == dress_id:
-            if employee_id in dress['assigned_employees']:
-                raise ValueError("Employee is already assigned to this dress.")
-            dress['assigned_employees'].append(employee_id)
-            print("Employee assigned successfully.")
-            return
-    raise ValueError("Dress not found.")
+    try:
+        # Confirm that the dress belongs to this order.
+        dress = connection.execute("""
+            SELECT id FROM dresses
+            WHERE id = ? AND order_id = ?
+        """, (dress_id, order_id)).fetchone()
+
+        if dress is None:
+            raise ValueError("Dress not found in this order.")
+
+        # Confirm that the employee exists.
+        employee = connection.execute("""
+            SELECT id FROM employees
+            WHERE id = ?
+        """, (employee_id,)).fetchone()
+
+        if employee is None:
+            raise ValueError("Employee not found.")
+
+        connection.execute("""
+            INSERT INTO dress_assignments (dress_id, employee_id)
+            VALUES (?, ?)
+        """, (dress_id, employee_id))
+
+        connection.commit()
+        return True
+
+    except sqlite3.IntegrityError:
+        raise ValueError("Employee is already assigned to this dress.")
+
+    finally:
+        connection.close()
+
 
 def update_dress_status(order_id, dress_id, status):
+    allowed_statuses = [
+        "pending",
+        "in progress",
+        "completed"
+    ]
 
-    if not get_order(order_id):
-        raise ValueError("Order not found.")
-
-    allowed_statuses = ['pending', 'in progress', 'completed']
+    if not isinstance(status, str):
+        raise ValueError("Invalid status.")
 
     new_status = status.strip().lower()
 
     if new_status not in allowed_statuses:
-        raise ValueError(f"Invalid status.")
-    order = get_order(order_id)
+        raise ValueError("Invalid status.")
 
-    for dress in order['dresses']:
-        if dress['id'] == dress_id:
-            dress['status'] = new_status
-            print("Dress status updated successfully.")
-            return True
-    raise ValueError("Dress not found.")
+    connection = get_connection()
+
+    try:
+        cursor = connection.execute("""
+            UPDATE dresses
+            SET status = ?
+            WHERE id = ? AND order_id = ?
+        """, (new_status, dress_id, order_id))
+
+        if cursor.rowcount == 0:
+            raise ValueError("Dress not found in this order.")
+
+        connection.commit()
+        return True
+
+    finally:
+        connection.close()
+
 
 def view_orders():
-    if not orders_db:
-        print("No orders were found")
-        return
-    
-    for order in orders_db:
-        print(f"Order ID: {order['id']}, Customer ID: {order['customer_id']}")
+    connection = get_connection()
 
-        for dress in order['dresses']:
-            print(f"Dress ID: {dress['id']}, Description: {dress['description']}, Deadline: {dress['deadline']}, Status: {dress['status']}, Assigned employees: {dress['assigned_employees']}")
+    try:
+        orders = connection.execute("""
+            SELECT * FROM orders
+            ORDER BY id DESC
+        """).fetchall()
+
+        all_orders = []
+
+        for order in orders:
+            order_id = order["id"]
+
+            order_data = dict(order)
+            order_data["dresses"] = []
+
+            dresses = connection.execute("""
+                SELECT * FROM dresses
+                WHERE order_id = ?
+                ORDER BY id
+            """, (order_id,)).fetchall()
+
+            for dress in dresses:
+                dress_data = dict(dress)
+
+                employees = connection.execute("""
+                    SELECT employees.id, employees.name,
+                           employees.phone, employees.role
+                    FROM dress_assignments
+                    JOIN employees
+                    ON dress_assignments.employee_id = employees.id
+                    WHERE dress_assignments.dress_id = ?
+                    ORDER BY employees.name
+                """, (dress["id"],)).fetchall()
+
+                dress_data["assigned_employees"] = [
+                    dict(employee) for employee in employees
+                ]
+
+                order_data["dresses"].append(dress_data)
+
+            all_orders.append(order_data)
+
+        return all_orders
+
+    finally:
+        connection.close()
 
 
-if __name__ == "__main__":
-    order_id = create_order(1)
+def get_upcoming_deadlines():
+    today = date.today()
+    last_day = today + timedelta(days=7)
 
-    dress_id = add_dress(
-        order_id,
-        "Royal blue evening gown",
-        "2027-01-15"
-    )
+    connection = get_connection()
 
-    assign_employee(order_id, dress_id, 1)
+    try:
+        dresses = connection.execute("""
+            SELECT
+                dresses.id,
+                dresses.description,
+                dresses.deadline,
+                dresses.status,
+                customers.name AS customer_name,
+                orders.id AS order_id
+            FROM dresses
+            JOIN orders
+                ON dresses.order_id = orders.id
+            JOIN customers
+                ON orders.customer_id = customers.id
+            WHERE dresses.status != 'completed'
+            AND date(dresses.deadline) <= ?
+            ORDER BY date(dresses.deadline) ASC
+        """, (last_day.isoformat(),)).fetchall()
 
-    update_dress_status(order_id, dress_id, "in progress")
+        results = []
 
-    view_orders()
+        for dress in dresses:
+            dress = dict(dress)
+
+            deadline = date.fromisoformat(dress["deadline"])
+            days_left = (deadline - today).days
+
+            if days_left < 0:
+                label = f"Overdue by {abs(days_left)} days"
+            elif days_left == 0:
+                label = "Due today"
+            else:
+                label = f"Due in {days_left} days"
+
+            dress["days_left"] = days_left
+            dress["deadline_label"] = label
+
+            results.append(dress)
+
+        return results
+
+    finally:
+        connection.close()
+

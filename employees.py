@@ -1,10 +1,9 @@
-employees_db = []
-next_employee_id = 1
+
+import sqlite3
+from database import get_connection
 
 
 def add_employee(name, phone, role):
-    global next_employee_id
-
     name = name.strip()
     phone = phone.strip()
     role = role.strip()
@@ -12,65 +11,78 @@ def add_employee(name, phone, role):
     if not name or not phone or not role:
         raise ValueError("Please provide name, phone number, and role.")
 
-    for employee in employees_db:
-        if employee['phone'] == phone:
-            raise ValueError("An employee with this phone number already exists.")
+    connection = get_connection()
 
-    employee = {
-        'id': next_employee_id,
-        'name': name,
-        'phone': phone,
-        'role': role
-    }
+    try:
+        cursor = connection.execute("""
+            INSERT INTO employees (name, phone, role)
+            VALUES (?, ?, ?)
+        """, (name, phone, role))
 
-    employees_db.append(employee)
-    employee_id = next_employee_id
-    next_employee_id += 1
+        connection.commit()
+        return cursor.lastrowid
 
-    return employee_id
+    except sqlite3.IntegrityError:
+        raise ValueError(
+            "An employee with this phone number already exists."
+        )
 
-
-def get_employee(employees_db, employee_id):
-    for employee in employees_db:
-        if employee['id'] == employee_id:
-            return employee
-    return None
+    finally:
+        connection.close()
 
 
-def list_employees(employees_db):
-    if not employees_db:
-        print("No employees found.")
-        return
+def get_employee(employee_id):
+    connection = get_connection()
 
-    print("\n========== EMPLOYEE LIST ==========")
+    try:
+        employee = connection.execute("""
+            SELECT * FROM employees
+            WHERE id = ?
+        """, (employee_id,)).fetchone()
 
-    for employee in employees_db:
-        print(f"ID: {employee['id']}")
-        print(f"Name: {employee['name']}")
-        print(f"Phone: {employee['phone']}")
-        print(f"Role: {employee['role']}")
-        print("----------------------------------")
+        return dict(employee) if employee else None
 
-
-def search_employee(employees_db, search_term):
-    results = []
-    search_term = search_term.strip().lower()
-
-    for employee in employees_db:
-        if (
-            search_term in employee['name'].lower()
-            or search_term == employee['phone']
-            or search_term in employee['role'].lower()
-        ):
-            results.append(employee)
-
-    if not results:
-        print("No matching employees found.")
-
-    return results
+    finally:
+        connection.close()
 
 
-if __name__ == "__main__":
-    add_employee("Kwame", "0241234567", "Tailor")
-    add_employee("Ama", "0201234567", "Chief Tailor")
-    list_employees(employees_db)
+def list_employees():
+    connection = get_connection()
+
+    try:
+        employees = connection.execute("""
+            SELECT * FROM employees
+            ORDER BY name
+        """).fetchall()
+
+        return [dict(employee) for employee in employees]
+
+    finally:
+        connection.close()
+
+
+def search_employee(search_term):
+    search_term = search_term.strip()
+
+    if not search_term:
+        return []
+
+    connection = get_connection()
+
+    try:
+        employees = connection.execute("""
+            SELECT * FROM employees
+            WHERE LOWER(name) LIKE LOWER(?)
+               OR phone = ?
+               OR LOWER(role) LIKE LOWER(?)
+            ORDER BY name
+        """, (
+            f"%{search_term}%",
+            search_term,
+            f"%{search_term}%"
+        )).fetchall()
+
+        return [dict(employee) for employee in employees]
+
+    finally:
+        connection.close()

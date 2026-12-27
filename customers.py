@@ -1,66 +1,163 @@
-customers_db = []
-next_customer_id = 1
+import sqlite3
+from database import get_connection
+from phone_validation import validate_phone
 
-def add_customer(name, phone):
-    global next_customer_id
 
-    if name.strip() == '' or phone.strip() == '':
-            raise ValueError("Please provide both name and phone number.")
+def add_customer(name, phone, country_code):
+    name = name.strip()
+    phone = phone.strip()
 
-    for customer in customers_db:
-            if customer['phone'] == phone:
-                raise ValueError("Customer with this phone number already exists.")
+    if not name or not phone:
+        raise ValueError("Please provide both name and phone number.")
 
-    customer_id = next_customer_id
+    phone = validate_phone(phone, country_code)
 
-    customer= {
-        'id': customer_id,
-        'name': name,
-        'phone': phone.strip(),
-    }
-    next_customer_id += 1
+    connection = get_connection()
 
-    customers_db.append(customer)
+    try:
+        cursor = connection.execute("""
+            INSERT INTO customers (name, phone)
+            VALUES (?, ?)
+        """, (name, phone))
 
-    return customer_id
+        connection.commit()
 
-def get_customer(customers_db, customer_id):
-    for customer in customers_db:
-        if customer['id'] == customer_id:
-            return customer
-    return None
+        return cursor.lastrowid
 
-def list_customers(customers_db):
-    if not customers_db:
-        print("No customers found.")
-        return
+    except sqlite3.IntegrityError:
+        raise ValueError("Customer with this phone number already exists.")
 
-    print("\n========== CUSTOMER LIST ==========")
+    finally:
+        connection.close()
 
-    for customer in customers_db:
-        print(f"ID: {customer['id']}")
-        print(f"Name: {customer['name']}")
-        print(f"Phone: {customer['phone']}")
-        print("----------------------------------")
+def get_customer(customer_id):
+    connection = get_connection()
 
-def search_customer(customers_db, search_term):
-    results = []
+    try:
+        cursor = connection.execute(
+            "SELECT * FROM customers WHERE id = ?",
+            (customer_id,)
+        )
+        customer = cursor.fetchone()
 
-    search_term = search_term.lower()
+        return dict(customer) if customer else None
+    finally:
+        connection.close()
 
-    for customer in customers_db:
-        if (search_term in customer['name'].lower() or search_term in customer['phone']):
-            results.append(customer)
-    if not results:
-        print("No matching customers found.")
-    return results
 
-if __name__ == "__main__": 
-    add_customer("Kwame", "0241234567")
-    add_customer("Ama", "0201234567")
+def get_customers():
+    connection = get_connection()
 
-print(get_customer(customers_db, 1))
+    try:
+        customers = connection.execute("""
+            SELECT * FROM customers
+            WHERE is_active = 1
+            ORDER BY name
+        """).fetchall()
 
-list_customers(customers_db)
+        return [dict(customer) for customer in customers]
 
-print(search_customer(customers_db, "Ama"))
+    finally:
+        connection.close()
+
+
+
+def search_customer(search_term):
+    search_term = search_term.strip()
+
+    if not search_term:
+        return []
+
+    connection = get_connection()
+
+    try:
+        customers = connection.execute("""
+            SELECT * FROM customers
+            WHERE is_active = 1
+            AND (
+                LOWER(name) = LOWER(?)
+                OR phone = ?
+            )
+        """, (search_term, search_term)).fetchall()
+
+        return [dict(customer) for customer in customers]
+
+    finally:
+        connection.close()
+
+
+def update_customer(customer_id, new_phone, country_code):
+
+    if not new_phone:
+        raise ValueError("Phone number cannot be empty.")
+
+    if not customer_id:
+            raise ValueError("Customer ID cannot be empty")
+
+    new_phone = new_phone.strip()
+    new_phone = validate_phone(new_phone, country_code)
+    
+    connection = get_connection()
+
+    try:
+        customer = connection.execute(
+            "SELECT * FROM customers WHERE id = ?",
+
+        (customer_id,)
+        ).fetchone()
+
+        if customer is None:
+            raise ValueError("Customer not Found")
+
+        connection.execute("""
+            UPDATE customers
+            SET phone = ?
+            WHERE id = ?
+        """, (new_phone, customer_id)
+        )
+
+        connection.commit()
+
+        success_msg = "Phone number updated"
+
+        return success_msg
+
+    except sqlite3.IntegrityError:
+        raise ValueError("This phone number is already registered.")
+
+    finally:
+        connection.close()
+
+
+def delete_customer(customer_id):
+    connection = get_connection()
+
+    try:
+        customer = connection.execute("""
+            SELECT id, is_active
+            FROM customers
+            WHERE id = ?
+        """, (customer_id,)).fetchone()
+
+        if customer is None:
+            raise ValueError("Customer not found.")
+
+        if customer["is_active"] == 0:
+            raise ValueError("Customer is already inactive.")
+
+        connection.execute("""
+            UPDATE customers
+            SET is_active = 0
+            WHERE id = ?
+        """, (customer_id,))
+
+        connection.commit()
+        return True
+
+    finally:
+        connection.close()
+
+    
+
+
+
