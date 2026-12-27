@@ -9,7 +9,7 @@ next_dress_id = 1
 def create_order(customer_id):
     global next_order_id
 
-    if not get_customer(customers_db, customer_id):
+    if get_customer(customers_db, customer_id) is None:
         raise ValueError("Customer not found.")
 
     order_id = next_order_id
@@ -23,7 +23,6 @@ def create_order(customer_id):
     next_order_id += 1
 
     orders_db.append(order)
-    print("Order created successfully.")
     return order_id
 
 def get_order(order_id):

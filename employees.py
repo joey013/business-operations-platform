@@ -59,7 +59,7 @@ def search_employee(employees_db, search_term):
     for employee in employees_db:
         if (
             search_term in employee['name'].lower()
-            or search_term in employee['phone']
+            or search_term == employee['phone']
             or search_term in employee['role'].lower()
         ):
             results.append(employee)
