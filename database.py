@@ -35,13 +35,26 @@ def create_tables():
                 ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1
             """)
 
-        connection.execute("""
-            CREATE TABLE IF NOT EXISTS employees (
-                id INTEGER PRIMARY KEY,
-                name TEXT NOT NULL,
-                phone TEXT NOT NULL UNIQUE,
-                role TEXT NOT NULL
-            )
+            connection.execute("""
+                CREATE TABLE IF NOT EXISTS employees (
+                    id INTEGER PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    phone TEXT NOT NULL UNIQUE,
+                    role TEXT NOT NULL,
+                    is_active INTEGER NOT NULL DEFAULT 1
+        """)
+        employee_columns = connection.execute(
+            "PRAGMA table_info(employees)"
+).fetchall()
+
+        employee_column_names = [
+            column["name"] for column in employee_columns
+]
+
+        if "is_active" not in employee_column_names:
+            connection.execute("""
+                ALTER TABLE employees
+                ADD COLUMN is_active INTEGER NOT NULL DEFAULT 1
         """)
 
         connection.execute("""

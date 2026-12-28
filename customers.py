@@ -62,7 +62,8 @@ def get_customers():
 
 
 
-def search_customer(search_term):
+def search_customer(search_term, is_active=1):
+
     search_term = search_term.strip()
 
     if not search_term:
@@ -73,12 +74,17 @@ def search_customer(search_term):
     try:
         customers = connection.execute("""
             SELECT * FROM customers
-            WHERE is_active = 1
+            WHERE is_active = ?
             AND (
-                LOWER(name) = LOWER(?)
-                OR phone = ?
+                LOWER(name) LIKE LOWER(?)
+                OR phone LIKE ?
             )
-        """, (search_term, search_term)).fetchall()
+            ORDER BY name
+        """, (
+            is_active,
+            f"%{search_term}%",
+            f"%{search_term}%"
+        )).fetchall()
 
         return [dict(customer) for customer in customers]
 
@@ -152,6 +158,36 @@ def delete_customer(customer_id):
         """, (customer_id,))
 
         connection.commit()
+        return True
+
+    finally:
+        connection.close()
+
+def reactivate_customer(customer_id):
+
+    connection = get_connection()
+
+    try:
+        customer = connection.execute("""
+            SELECT id, is_active
+            FROM customers
+            WHERE id = ?
+        """, (customer_id,)).fetchone()
+
+        if customer is None:
+            raise ValueError("Customer not found.")
+
+        if customer["is_active"] == 1:
+            raise ValueError("Customer is already active.")
+
+        connection.execute("""
+            UPDATE customers
+            SET is_active = 1
+            WHERE id = ?
+        """, (customer_id,))
+
+        connection.commit()
+
         return True
 
     finally:

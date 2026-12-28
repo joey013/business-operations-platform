@@ -30,6 +30,65 @@ def create_order(customer_id):
         connection.close()
 
 
+def create_order_with_dresses(customer_id, dresses):
+    if not dresses:
+        raise ValueError("An order must contain at least one dress.")
+
+    connection = get_connection()
+
+    try:
+        customer = connection.execute("""
+            SELECT id FROM customers
+            WHERE id = ? AND is_active = 1
+        """, (customer_id,)).fetchone()
+
+        if customer is None:
+            raise ValueError("Customer not found or inactive.")
+
+        # Create the order.
+        cursor = connection.execute("""
+            INSERT INTO orders (customer_id)
+            VALUES (?)
+        """, (customer_id,))
+
+        order_id = cursor.lastrowid
+
+        # Add every dress to that order.
+        for dress in dresses:
+            description = dress["description"].strip()
+            deadline = dress["deadline"].strip()
+
+            if not description or not deadline:
+                raise ValueError(
+                    "Every dress needs a description and deadline."
+                )
+
+            try:
+                deadline = date.fromisoformat(deadline).isoformat()
+            except ValueError:
+                raise ValueError(
+                    "Deadlines must use YYYY-MM-DD format."
+                )
+
+            connection.execute("""
+                INSERT INTO dresses (
+                    order_id,
+                    description,
+                    deadline
+                )
+                VALUES (?, ?, ?)
+            """, (order_id, description, deadline))
+
+        # Save everything together.
+        connection.commit()
+
+        return order_id
+
+    finally:
+        connection.close()
+
+
+
 def get_order(order_id):
     connection = get_connection()
 
@@ -125,7 +184,7 @@ def assign_employee(order_id, dress_id, employee_id):
         # Confirm that the employee exists.
         employee = connection.execute("""
             SELECT id FROM employees
-            WHERE id = ?
+            WHERE id = ? AND is_active = 1
         """, (employee_id,)).fetchone()
 
         if employee is None:
@@ -185,8 +244,14 @@ def view_orders():
 
     try:
         orders = connection.execute("""
-            SELECT * FROM orders
-            ORDER BY id DESC
+            SELECT 
+                orders.*,
+                customers.name AS customer_name,
+                customers.phone AS customer_phone
+            FROM orders
+            JOIN customers
+              ON orders.customers_id = customers.id
+            ORDER BY orders.id DESC
         """).fetchall()
 
         all_orders = []
